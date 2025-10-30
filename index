@@ -1,0 +1,664 @@
+<!-- 
+============================================================
+JELAJAH ILMU CENDEKIA SD 6 - SITUS PEMBELAJARAN INTERAKTIF
+Tema: Petualangan Bawah Laut (Underwater Adventure)
+Target: Murid SD Kelas 6
+Fitur: Mata Pelajaran, Bab & Materi Berbagai Format Media, Admin Panel.
+============================================================ 
+-->
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jelajah Ilmu Cendekia SD 6</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Menggunakan font Inter yang bersih dan modern */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f8ff; /* Warna dasar laut yang tenang */
+        }
+
+        /* Palet Warna Tema Bawah Laut */
+        .color-primary { background-color: #00bcd4; } /* Teal Cerah (Air) */
+        .color-secondary { background-color: #ffc107; } /* Kuning Cerah (Emas/Harta Karun) */
+        .color-accent { background-color: #e91e63; } /* Pink Terumbu Karang */
+        .color-dark { background-color: #00796b; } /* Hijau Gelap Laut */
+        
+        /* Animasi Kartu Mata Pelajaran */
+        .subject-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            cursor: pointer;
+        }
+        .subject-card:hover {
+            transform: translateY(-5px) scale(1.02);
+            box-shadow: 0 10px 20px rgba(0, 188, 212, 0.4);
+        }
+
+        /* Custom Scrollbar bergaya gelombang */
+        .custom-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #e0f7fa;
+            border-radius: 10px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #00bcd4;
+            border-radius: 10px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #00acc1;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Kontainer Utama Aplikasi -->
+    <div id="app" class="min-h-screen flex flex-col">
+        <!-- Header (Kepala Situs) - Selalu terlihat -->
+        <header class="bg-gradient-to-r from-[#00bcd4] to-[#00796b] shadow-xl p-4 flex justify-between items-center z-10">
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-wider">
+                🌊 Jelajah Ilmu Cendekia SD 6
+            </h1>
+            <!-- Navigasi Utama -->
+            <nav class="flex space-x-2 sm:space-x-4">
+                <button onclick="App.goToPage('MataPelajaran')" class="text-white hover:text-[#ffc107] transition duration-200 font-semibold p-2 rounded-lg text-sm sm:text-base">Mata Pelajaran</button>
+                <button onclick="App.goToPage('Tentang')" class="text-white hover:text-[#ffc107] transition duration-200 font-semibold p-2 rounded-lg text-sm sm:text-base hidden sm:block">Tentang</button>
+                <button onclick="App.goToPage('Pengaturan')" class="text-white hover:text-[#ffc107] transition duration-200 font-semibold p-2 rounded-lg text-sm sm:text-base hidden sm:block">Pengaturan</button>
+                <button onclick="App.goToPage('Bantuan')" class="text-white hover:text-[#ffc107] transition duration-200 font-semibold p-2 rounded-lg text-sm sm:text-base hidden sm:block">Bantuan</button>
+                <button onclick="App.goToPage('Admin')" class="bg-[#ffc107] text-[#00796b] font-extrabold px-3 py-1 rounded-full hover:bg-white transition duration-300 text-sm sm:text-base">Admin</button>
+            </nav>
+        </header>
+
+        <!-- Konten Utama (Berubah sesuai state) -->
+        <main id="content-container" class="flex-grow p-4 sm:p-8 custom-scroll"></main>
+
+        <!-- Notifikasi/Modal -->
+        <div id="notification-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div class="bg-white p-6 rounded-xl shadow-2xl max-w-sm w-full text-center">
+                <h3 id="modal-title" class="text-xl font-bold mb-3 text-[#e91e63]"></h3>
+                <p id="modal-message" class="text-gray-700 mb-6"></p>
+                <button onclick="closeModal()" class="bg-[#00bcd4] text-white px-6 py-2 rounded-lg font-semibold hover:bg-[#00796b] transition duration-300">Tutup</button>
+            </div>
+        </div>
+
+        <!-- Footer (Info User) -->
+        <footer class="bg-gray-800 p-2 text-center text-xs text-gray-400">
+            <p>Pengguna Saat Ini: <span id="user-id-display">Memuat...</span> | Jelajah Ilmu Cendekia V1.1</p>
+        </footer>
+    </div>
+
+    <!-- Firebase SDK Modules -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+        import { getFirestore, doc, onSnapshot, collection, query, setDoc, getDocs, orderBy, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+        
+        // Atur tingkat log ke Debug untuk melihat aktivitas Firestore di konsol
+        setLogLevel('Debug');
+
+        // Global App State and Functions
+        window.App = {
+            db: null,
+            auth: null,
+            userId: null,
+            isAuthReady: false,
+            currentPage: 'MataPelajaran', // Halaman awal
+            selectedSubject: null,
+            selectedChapter: null,
+            curriculumData: [], // Data kurikulum dari Firestore
+            staticCurriculum: [ // Data fallback/dummy
+                { id: 'matematika', name: 'Matematika', icon: '🔢', color: 'bg-yellow-500', 
+                    chapters: [
+                        { id: 'bab1', name: 'Bab 1: Bilangan Bulat', media: [
+                            { type: 'video', title: 'Video Penjelasan Konsep', url: 'https://placehold.co/400x225/10b981/ffffff?text=Video+Animasi+Bilangan' },
+                            { type: 'text', title: 'Rangkuman Inti', content: 'Bilangan bulat terdiri dari bilangan negatif, nol, dan bilangan positif. Pelajari cara menghitungnya!' },
+                            // Kuis dengan jawaban yang akan dicek
+                            { type: 'quiz', title: 'Kuis Cepat: Penjumlahan Bilangan Bulat', questions: [{ q: 'Hasil dari 5 + (-3) adalah?', ans: '2' }] }
+                        ]},
+                        { id: 'bab2', name: 'Bab 2: Geometri Ruang (Bangun Ruang)', media: [
+                            // Placeholder yang lebih menarik untuk Bangun Ruang
+                            { type: 'video', title: 'Simulasi 3D Bentuk Ruang', url: 'https://placehold.co/400x225/e91e63/ffffff?text=Video+Bangun+Ruang' },
+                            { type: 'text', title: 'Sifat-Sifat Kubus dan Balok', content: 'Kubus memiliki 6 sisi persegi, 12 rusuk sama panjang, dan 8 titik sudut. Balok memiliki sisi berbentuk persegi panjang atau persegi.' },
+                            // Kuis baru tentang Bangun Ruang
+                            { type: 'quiz', title: 'Kuis Bangun Ruang: Identifikasi', questions: [{ q: 'Bangun ruang yang semua sisinya berbentuk persegi disebut?', ans: 'Kubus' }] }
+                        ]},
+                    ] 
+                },
+                // MATA PELAJARAN BARU: IPAS (Ilmu Pengetahuan Alam dan Sosial)
+                { id: 'ipas', name: 'IPAS (Ilmu Pengetahuan Alam & Sosial)', icon: '🌎', color: 'bg-green-500', 
+                    chapters: [
+                        { id: 'bab1', name: 'Bab 1: Rangkaian Listrik & Magnet', media: [
+                            { type: 'text', title: 'Rangkuman Konsep Dasar Listrik', content: 'Rangkaian listrik terbagi menjadi seri dan paralel. Rangkaian seri memiliki satu jalur, sedangkan paralel bercabang. Magnet memiliki dua kutub utama: Utara dan Selatan.' },
+                            { type: 'quiz', title: 'Kuis Listrik Sederhana', questions: [{ q: 'Rangkaian yang jika satu lampu mati, lampu lain ikut mati disebut?', ans: 'Seri' }] }
+                        ]},
+                        { id: 'bab2', name: 'Bab 2: Keragaman Budaya Indonesia', media: [
+                            { type: 'video', title: 'Video Budaya Adat', url: 'https://placehold.co/400x225/38a169/ffffff?text=Video+Keragaman+Budaya' },
+                            { type: 'text', title: 'Keunikan Suku Bangsa', content: 'Indonesia memiliki ratusan suku bangsa dengan bahasa, rumah adat, dan pakaian tradisional yang beragam. Keragaman ini adalah kekayaan bangsa.' },
+                        ]},
+                    ] 
+                },
+                // MATA PELAJARAN DIPERBARUI: BAHASA INDONESIA
+                { id: 'bahasaindonesia', name: 'Bahasa Indonesia', icon: '📖', color: 'bg-red-500', 
+                    chapters: [
+                        { id: 'bab1', name: 'Bab 1: Teks Nonfiksi', media: [
+                            { type: 'text', title: 'Pengertian Teks Nonfiksi', content: 'Teks nonfiksi adalah karangan yang dibuat berdasarkan fakta, realita, atau peristiwa yang benar-benar terjadi. Contohnya laporan ilmiah, artikel berita, dan biografi.' },
+                            { type: 'quiz', title: 'Kuis Identifikasi Teks', questions: [{ q: 'Jenis teks yang berisi fakta dan data sebenarnya disebut teks apa?', ans: 'Nonfiksi' }] }
+                        ]},
+                        { id: 'bab2', name: 'Bab 2: Menulis Surat Pribadi', media: [
+                             { type: 'video', title: 'Tutorial Menulis Surat', url: 'https://placehold.co/400x225/f87171/ffffff?text=Video+Surat+Pribadi' },
+                             { type: 'text', title: 'Struktur Surat Pribadi', content: 'Surat pribadi memiliki tanggal dan alamat surat, salam pembuka, isi surat, salam penutup, dan nama pengirim.' },
+                        ]},
+                    ] 
+                },
+            ],
+
+            /** Mengubah halaman dan merender ulang */
+            goToPage(page) {
+                this.currentPage = page;
+                this.selectedSubject = null;
+                this.selectedChapter = null;
+                this.render();
+            },
+
+            /** Memilih Mata Pelajaran */
+            selectSubject(subjectId) {
+                const subject = this.curriculumData.find(s => s.id === subjectId);
+                if (subject) {
+                    this.selectedSubject = subject;
+                    this.currentPage = 'Bab';
+                    this.render();
+                } else {
+                    showModal('Kesalahan', 'Mata pelajaran tidak ditemukan.');
+                }
+            },
+
+            /** Memilih Bab */
+            selectChapter(chapterId) {
+                const chapter = this.selectedSubject.chapters.find(c => c.id === chapterId);
+                if (chapter) {
+                    this.selectedChapter = chapter;
+                    this.currentPage = 'Materi';
+                    this.render();
+                } else {
+                    showModal('Kesalahan', 'Bab tidak ditemukan.');
+                }
+            },
+        };
+
+        /** Fungsi untuk menampilkan modal notifikasi */
+        window.showModal = (title, message) => {
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-message').innerText = message;
+            document.getElementById('notification-modal').classList.remove('hidden');
+        };
+
+        /** Fungsi untuk menutup modal notifikasi */
+        window.closeModal = () => {
+            document.getElementById('notification-modal').classList.add('hidden');
+        };
+
+        /** * Fungsi untuk menangani submission kuis dan memberikan feedback
+         * @param {string} mediaIndex - Indeks unik media item untuk ID elemen
+         * @param {string} correctAns - Jawaban yang benar
+         */
+        window.handleQuizSubmit = (mediaIndex, correctAns) => {
+            const inputElement = document.getElementById(`quiz-answer-${mediaIndex}`);
+            const resultElement = document.getElementById(`quiz-result-${mediaIndex}`);
+            // Mengubah input ke string, menghapus spasi, dan mengubah ke huruf kecil agar perbandingan lebih robust
+            const userAnswer = inputElement.value.trim().toLowerCase();
+            const cleanedCorrectAns = correctAns.trim().toLowerCase();
+
+            resultElement.classList.remove('hidden', 'bg-green-100', 'bg-red-100');
+            resultElement.classList.add('p-3', 'rounded-xl', 'mt-4', 'font-semibold', 'text-center');
+
+
+            if (userAnswer === cleanedCorrectAns) {
+                resultElement.innerHTML = `<span class="text-green-700 font-extrabold text-xl">🎉 Jawabanmu Benar! Hebat Sekali!</span>`;
+                resultElement.classList.add('bg-green-100', 'shadow-inner');
+            } else {
+                resultElement.innerHTML = `<span class="text-red-700 font-extrabold">❌ Jawabanmu Salah.</span> Coba perhatikan kembali materinya. Jawaban yang benar adalah: <span class="text-gray-800 italic">"${correctAns}"</span>`;
+                resultElement.classList.add('bg-red-100', 'shadow-inner');
+            }
+        };
+
+
+        /** * Inisialisasi Firebase dan Autentikasi 
+         * PENTING: Gunakan variabel global yang disediakan Canvas
+         */
+        const initFirebase = async () => {
+            try {
+                const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+                const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+                if (!firebaseConfig) {
+                    throw new Error("Firebase config not available. Using static data.");
+                }
+
+                const app = initializeApp(firebaseConfig);
+                App.db = getFirestore(app);
+                App.auth = getAuth(app);
+
+                // Autentikasi
+                await new Promise(resolve => {
+                    const unsubscribe = onAuthStateChanged(App.auth, async (user) => {
+                        if (user) {
+                            App.userId = user.uid;
+                        } else {
+                            if (initialAuthToken) {
+                                await signInWithCustomToken(App.auth, initialAuthToken);
+                                App.userId = App.auth.currentUser.uid;
+                            } else {
+                                await signInAnonymously(App.auth);
+                                App.userId = App.auth.currentUser.uid;
+                            }
+                        }
+                        App.isAuthReady = true;
+                        document.getElementById('user-id-display').innerText = App.userId;
+                        unsubscribe(); 
+                        resolve();
+                    });
+                });
+
+                console.log("Firebase Init Selesai. User ID:", App.userId);
+
+                // Mulai fetch data kurikulum
+                fetchCurriculum(appId);
+
+            } catch (error) {
+                console.error("Kesalahan inisialisasi Firebase:", error);
+                App.curriculumData = App.staticCurriculum;
+                App.isAuthReady = true;
+                document.getElementById('user-id-display').innerText = 'ANONIM (Offline Data)';
+                App.render();
+            }
+        };
+
+        /** Fetch dan listen data Kurikulum dari Firestore */
+        const fetchCurriculum = (appId) => {
+            if (!App.db) return;
+            
+            // Path publik: /artifacts/{appId}/public/data/curriculum_sd6
+            const collectionPath = `artifacts/${appId}/public/data/curriculum_sd6`;
+            const q = collection(App.db, collectionPath);
+
+            onSnapshot(q, (snapshot) => {
+                const subjects = [];
+                snapshot.forEach(doc => {
+                    const data = doc.data();
+                    subjects.push({
+                        id: doc.id,
+                        name: data.name,
+                        icon: data.icon || '📚',
+                        color: data.color || 'bg-gray-500',
+                        chapters: data.chapters || [],
+                        description: data.description || 'Deskripsi mata pelajaran.'
+                    });
+                });
+                
+                if (subjects.length > 0) {
+                    App.curriculumData = subjects;
+                } else {
+                    console.warn("Tidak ada data kurikulum di Firestore. Menggunakan data statis.");
+                    // Inisialisasi data awal jika koleksi kosong (khusus admin setup)
+                    if (App.userId && App.userId.length > 10) { // Check if user is authenticated/valid
+                        initializeDefaultData(appId);
+                    }
+                    App.curriculumData = App.staticCurriculum;
+                }
+                App.render();
+
+            }, (error) => {
+                console.error("Error listening to curriculum data:", error);
+                App.curriculumData = App.staticCurriculum;
+                App.render();
+            });
+        };
+        
+        /** Inisialisasi Data Kurikulum Awal (Hanya sekali untuk Admin) */
+        const initializeDefaultData = async (appId) => {
+             // Hanya inisialisasi jika tidak ada data sama sekali
+             const q = query(collection(App.db, `artifacts/${appId}/public/data/curriculum_sd6`));
+             const snapshot = await getDocs(q);
+
+             if (snapshot.empty) {
+                 console.log("Membuat data kurikulum default untuk Admin...");
+                 try {
+                     for (const subject of App.staticCurriculum) {
+                         await setDoc(doc(App.db, `artifacts/${appId}/public/data/curriculum_sd6`, subject.id), {
+                             name: subject.name,
+                             icon: subject.icon,
+                             color: subject.color,
+                             description: subject.description || `Materi ${subject.name} untuk Kelas 6 SD.`,
+                             chapters: subject.chapters
+                         });
+                     }
+                     console.log("Data default Kurikulum berhasil dibuat.");
+                 } catch(e) {
+                     console.error("Error adding initial documents: ", e);
+                 }
+             }
+        }
+
+
+        /** Fungsi utama untuk merender UI berdasarkan state */
+        App.render = () => {
+            const container = document.getElementById('content-container');
+            let html = '';
+
+            // Loading state
+            if (!App.isAuthReady) {
+                container.innerHTML = `
+                    <div class="flex flex-col items-center justify-center h-[70vh] text-[#00796b]">
+                        <div class="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#ffc107] mb-4"></div>
+                        <p class="text-xl font-semibold">Menyelam ke Laut Ilmu... (Memuat Data)</p>
+                    </div>
+                `;
+                return;
+            }
+
+            switch (App.currentPage) {
+                case 'MataPelajaran':
+                    html = renderSubjectView();
+                    break;
+                case 'Bab':
+                    html = renderChapterView();
+                    break;
+                case 'Materi':
+                    html = renderMaterialView();
+                    break;
+                case 'Admin':
+                    html = renderAdminView();
+                    break;
+                case 'Tentang':
+                    html = renderAboutView();
+                    break;
+                case 'Pengaturan':
+                    html = renderSettingsView();
+                    break;
+                case 'Bantuan':
+                    html = renderHelpView();
+                    break;
+                default:
+                    html = renderSubjectView();
+            }
+
+            container.innerHTML = html;
+        };
+
+        // --- RENDER FUNCTIONS FOR EACH PAGE ---
+
+        /** Tampilan Mata Pelajaran (Beranda) */
+        const renderSubjectView = () => {
+            return `
+                <h2 class="text-4xl font-bold text-center mb-10 text-[#00796b]">Pilih Petualanganmu! 🗺️</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+                    ${App.curriculumData.map(subject => `
+                        <div onclick="App.selectSubject('${subject.id}')" 
+                             class="subject-card ${subject.color} text-white p-6 rounded-2xl shadow-lg border-b-8 border-r-4 border-opacity-50 flex flex-col items-center text-center">
+                            <span class="text-6xl mb-4">${subject.icon}</span>
+                            <h3 class="text-2xl font-extrabold mb-2">${subject.name}</h3>
+                            <p class="text-sm italic">${subject.description || 'Deskripsi mata pelajaran.'}</p>
+                            <p class="mt-4 text-xs font-semibold bg-white text-gray-800 px-3 py-1 rounded-full">Ayo Mulai!</p>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        };
+
+        /** Tampilan Bab dalam Mata Pelajaran */
+        const renderChapterView = () => {
+            const subject = App.selectedSubject;
+            if (!subject) return `<p class="text-center text-gray-500">Pilih mata pelajaran terlebih dahulu.</p>`;
+            
+            return `
+                <div class="flex items-center space-x-4 mb-8">
+                    <button onclick="App.goToPage('MataPelajaran')" class="text-lg text-[#e91e63] hover:text-red-700 font-semibold flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20" fill="currentColor">
+                          <path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd" />
+                        </svg>
+                        Kembali
+                    </button>
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-[#00796b]">${subject.icon} ${subject.name}</h2>
+                </div>
+                <h3 class="text-2xl font-bold mb-6 text-gray-700">Pilih Kedalaman Bab (Level)</h3>
+                
+                <div class="space-y-4">
+                    ${subject.chapters.map((chapter, index) => `
+                        <div onclick="App.selectChapter('${chapter.id}')" 
+                             class="p-5 bg-white rounded-xl shadow-md flex items-center justify-between transition duration-300 hover:shadow-xl hover:ring-4 ring-offset-2 ring-[#ffc107] cursor-pointer">
+                            <div class="flex items-center">
+                                <span class="text-3xl font-black text-[#00bcd4] mr-4">${index + 1}.</span>
+                                <p class="text-xl font-semibold text-gray-800">${chapter.name}</p>
+                            </div>
+                            <span class="bg-[#e91e63] text-white text-xs font-bold px-3 py-1 rounded-full hover:bg-pink-700 transition duration-200">Buka ➡️</span>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        };
+        
+        /** Tampilan Materi (Multi-Media) */
+        const renderMaterialView = () => {
+            const subject = App.selectedSubject;
+            const chapter = App.selectedChapter;
+            if (!subject || !chapter) return `<p class="text-center text-gray-500">Pilih bab terlebih dahulu.</p>`;
+
+            // Fungsi untuk membuat HTML item media
+            const renderMediaItem = (media, mediaIndex) => {
+                let contentHtml = '';
+                let icon = '';
+                let bgColor = '';
+
+                switch(media.type) {
+                    case 'video':
+                        icon = '▶️ Video Animasi';
+                        bgColor = 'bg-red-100 border-red-400';
+                        // Menggunakan image placeholder untuk visualisasi video
+                        contentHtml = `<div class="aspect-video bg-gray-200 rounded-lg flex items-center justify-center text-gray-600 font-bold text-lg border-4 border-red-500 overflow-hidden">
+                                            <img src="${media.url}" alt="Video Placeholder" class="w-full h-full object-cover rounded-lg transform hover:scale-105 transition duration-500"/>
+                                        </div>
+                                        <p class="text-sm italic text-center mt-2 text-gray-500">Klik gambar di atas untuk simulasi video.</p>`;
+                        break;
+                    case 'text':
+                        icon = '📝 Rangkuman Penting';
+                        bgColor = 'bg-blue-100 border-blue-400';
+                        contentHtml = `<p class="text-gray-700 leading-relaxed">${media.content}</p>`;
+                        break;
+                    case 'quiz':
+                        icon = '🧠 Tantangan Kuis';
+                        bgColor = 'bg-yellow-100 border-yellow-400';
+                        const firstQuestion = media.questions[0]; // Hanya menggunakan pertanyaan pertama
+                        
+                        // Implementasi kuis yang berfungsi
+                        contentHtml = `
+                            <p class="text-gray-800 font-medium mb-3">Soal: <span class="text-lg font-bold text-[#e91e63]">${firstQuestion.q}</span></p>
+                            <label for="quiz-answer-${mediaIndex}" class="sr-only">Masukkan Jawaban</label>
+                            <input type="text" id="quiz-answer-${mediaIndex}" placeholder="Tulis jawabanmu di sini..." 
+                                class="p-3 border-2 border-yellow-500 rounded-lg w-full mb-4 focus:ring-yellow-500 focus:border-yellow-500 shadow-md">
+                            <button onclick="handleQuizSubmit('${mediaIndex}', '${firstQuestion.ans}')" 
+                                class="bg-[#ffc107] text-[#00796b] font-extrabold px-6 py-2 rounded-xl hover:bg-yellow-600 transition duration-300 shadow-lg w-full">
+                                Cek Jawaban!
+                            </button>
+                            <div id="quiz-result-${mediaIndex}" class="hidden mt-4 text-center transition duration-500"></div>
+                        `;
+                        break;
+                    default:
+                        icon = '❓ Konten Tidak Dikenal';
+                        bgColor = 'bg-gray-100 border-gray-400';
+                        contentHtml = '<p>Format media tidak didukung.</p>';
+                }
+
+                return `
+                    <div class="p-5 rounded-xl shadow-2xl ${bgColor} border-4 border-opacity-70 mb-6 transition duration-500 transform hover:scale-[1.01]">
+                        <h4 class="text-xl font-bold mb-4 text-gray-800 flex items-center">
+                            <span class="mr-2 text-2xl">${icon}</span> ${media.title}
+                        </h4>
+                        ${contentHtml}
+                    </div>
+                `;
+            };
+
+            return `
+                <div class="flex items-center space-x-4 mb-8">
+                    <button onclick="App.goToPage('Bab')" class="text-lg text-[#e91e63] hover:text-red-700 font-semibold flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20" fill="currentColor">
+                          <path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd" />
+                        </svg>
+                        Kembali ke Bab
+                    </button>
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-[#00796b]">${subject.icon} ${subject.name} - ${chapter.name}</h2>
+                </div>
+                
+                <div class="bg-white p-6 rounded-2xl shadow-2xl border-t-8 border-[#00bcd4]">
+                    <h3 class="text-2xl font-bold mb-4 text-[#e91e63]">Materi Pembelajaran Berbagai Format</h3>
+                    
+                    ${chapter.media && chapter.media.length > 0 ? 
+                        chapter.media.map((media, index) => renderMediaItem(media, index)).join('') : 
+                        `<div class="p-6 bg-gray-50 rounded-lg text-center text-gray-500 italic">
+                            Konten untuk bab ini masih dalam proses disiapkan! Cek kembali segera ya.
+                        </div>`
+                    }
+                    
+                    <div class="mt-8 text-center">
+                        <button onclick="showModal('Hebat!', 'Selamat! Anda telah menyelesaikan semua materi di bab ini. Mari kita lanjutkan ke bab berikutnya.')" 
+                            class="bg-[#00bcd4] text-white font-extrabold px-8 py-3 rounded-full text-lg shadow-xl hover:bg-[#00acc1] transition duration-300 transform hover:scale-105">
+                            Saya Sudah Paham! Lanjut!
+                        </button>
+                    </div>
+                </div>
+            `;
+        };
+
+        /** Tampilan Admin Dashboard (Kontrol Kepala Sekolah) */
+        const renderAdminView = () => {
+            return `
+                <h2 class="text-4xl font-bold text-center mb-10 text-[#e91e63]">Dashboard Kepala Sekolah 👑</h2>
+                <div class="max-w-4xl mx-auto bg-white p-8 rounded-xl shadow-2xl border-4 border-[#00bcd4]">
+                    <p class="text-lg mb-6 text-gray-700">Selamat datang, Administrator (${App.userId}). Dari sini, Anda dapat mengelola konten digital, melacak progres siswa, dan menganalisis efektivitas kurikulum.</p>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div class="p-4 bg-yellow-100 rounded-lg shadow-md border-l-4 border-yellow-500">
+                            <h4 class="font-bold text-xl text-yellow-800">20 Tahun Pengalaman</h4>
+                            <p class="text-sm text-gray-600">Landasan kuat dalam merancang kurikulum digital.</p>
+                        </div>
+                        <div class="p-4 bg-teal-100 rounded-lg shadow-md border-l-4 border-teal-500">
+                            <h4 class="font-bold text-xl text-teal-800">${App.curriculumData.length} Mata Pelajaran</h4>
+                            <p class="text-sm text-gray-600">Konten siap diakses dan diubah.</p>
+                        </div>
+                        <div class="p-4 bg-pink-100 rounded-lg shadow-md border-l-4 border-pink-500">
+                            <h4 class="font-bold text-xl text-pink-800">Status Database</h4>
+                            <p class="text-sm text-gray-600">Terhubung dengan Firestore (Public Path: <code>curriculum_sd6</code>).</p>
+                        </div>
+                    </div>
+
+                    <h3 class="text-2xl font-bold mt-8 mb-4 text-[#00796b]">Struktur Kurikulum Saat Ini:</h3>
+                    <ul class="space-y-3 p-4 bg-gray-50 rounded-lg border">
+                        ${App.curriculumData.map(s => `
+                            <li class="p-3 bg-white rounded-lg shadow-sm border-l-4 border-[#00bcd4] flex justify-between items-center">
+                                <span class="font-semibold">${s.icon} ${s.name}</span> 
+                                <span class="text-sm text-gray-500">${s.chapters.length} Bab</span>
+                            </li>
+                        `).join('')}
+                    </ul>
+                    
+                    <p class="mt-6 italic text-sm text-red-600">Catatan: Untuk mengedit konten (seperti menambah bab atau materi video), Anda dapat melakukannya melalui konsol Firestore dengan menggunakan ID pengguna di footer sebagai referensi jalur data publik.</p>
+                </div>
+            `;
+        };
+
+        /** Tampilan Tentang */
+        const renderAboutView = () => {
+            return `
+                <h2 class="text-4xl font-bold text-center mb-10 text-[#00796b]">Tentang "Jelajah Ilmu Cendekia"</h2>
+                <div class="max-w-3xl mx-auto bg-white p-8 rounded-xl shadow-xl">
+                    <h3 class="text-2xl font-bold mb-4 text-[#e91e63]">Misi Kami</h3>
+                    <p class="mb-6 text-gray-700">Diciptakan oleh seorang Kepala Sekolah dengan 20 tahun pengalaman mengajar, platform ini bertujuan mengubah kurikulum kelas 6 SD menjadi pengalaman belajar yang menyenangkan dan eksploratif, seolah-olah sedang menyelam mencari harta karun ilmu di lautan.</p>
+                    
+                    <h3 class="text-2xl font-bold mb-4 text-[#00796b]">Filosofi Pembelajaran</h3>
+                    <ul class="list-disc list-inside space-y-2 text-gray-700 pl-4">
+                        <li>**Visual & Interaktif:** Materi disajikan melalui video animasi dan simulasi.</li>
+                        <li>**Multiformat:** Setiap bab memiliki format Media (Video, Teks, Kuis) agar sesuai dengan gaya belajar murid.</li>
+                        <li>**Mandiri:** Mendorong murid untuk mengambil kendali penuh atas kecepatan dan kedalaman belajarnya.</li>
+                    </ul>
+                    
+                    <p class="mt-6 text-center text-sm italic text-gray-500">"Setiap anak adalah penjelajah yang siap menemukan harta karun pengetahuan."</p>
+                </div>
+            `;
+        };
+        
+        /** Tampilan Pengaturan */
+        const renderSettingsView = () => {
+            return `
+                <h2 class="text-4xl font-bold text-center mb-10 text-[#00796b]">Pengaturan Situs ⚙️</h2>
+                <div class="max-w-2xl mx-auto bg-white p-8 rounded-xl shadow-xl">
+                    <p class="mb-6 text-gray-700">Atur preferensi tampilan dan notifikasi situs sesuai kenyamanan belajar Anda.</p>
+                    
+                    <div class="space-y-6">
+                        <div class="flex justify-between items-center p-4 border rounded-lg">
+                            <span class="font-semibold text-gray-800">Tema Tampilan (Mode)</span>
+                            <button onclick="showModal('Fitur Tampilan', 'Pergantian mode gelap/terang akan segera tersedia!')" class="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 transition">Mode Terang (Default)</button>
+                        </div>
+                        
+                        <div class="flex justify-between items-center p-4 border rounded-lg">
+                            <span class="font-semibold text-gray-800">Ukuran Huruf</span>
+                            <div class="flex space-x-2">
+                                <button onclick="showModal('Fitur Teks', 'Pengaturan teks belum diimplementasikan.')" class="border border-[#00bcd4] text-[#00bcd4] px-3 py-1 rounded-lg">A Kecil</button>
+                                <button onclick="showModal('Fitur Teks', 'Pengaturan teks belum diimplementasikan.')" class="bg-[#00bcd4] text-white px-3 py-1 rounded-lg">A Sedang</button>
+                                <button onclick="showModal('Fitur Teks', 'Pengaturan teks belum diimplementasikan.')" class="border border-[#00bcd4] text-[#00bcd4] px-3 py-1 rounded-lg">A Besar</button>
+                            </div>
+                        </div>
+                        
+                        <div class="flex justify-between items-center p-4 border rounded-lg">
+                            <span class="font-semibold text-gray-800">Notifikasi Kuis</span>
+                            <span class="text-green-600 font-bold">Aktif</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        };
+        
+        /** Tampilan Bantuan */
+        const renderHelpView = () => {
+            return `
+                <h2 class="text-4xl font-bold text-center mb-10 text-[#00796b]">Pusat Bantuan (FAQ) 🆘</h2>
+                <div class="max-w-3xl mx-auto bg-white p-8 rounded-xl shadow-xl">
+                    <h3 class="text-2xl font-bold mb-4 text-[#e91e63]">Pertanyaan Umum</h3>
+                    
+                    <div class="space-y-4">
+                        <div class="border-b pb-3">
+                            <p class="font-semibold text-lg text-gray-800">Q: Bagaimana cara memulai belajar?</p>
+                            <p class="text-gray-600 pl-4">A: Klik menu **"Mata Pelajaran"** di atas, pilih mata pelajaran (misalnya Matematika), pilih Bab, lalu jelajahi berbagai media yang tersedia (Video, Teks, Kuis).</p>
+                        </div>
+                        <div class="border-b pb-3">
+                            <p class="font-semibold text-lg text-gray-800">Q: Saya tidak bisa mengakses menu Admin.</p>
+                            <p class="text-gray-600 pl-4">A: Menu Admin hanya untuk Kepala Sekolah/Pengelola Konten. Untuk saat ini, tidak ada proses *login* yang sebenarnya, tetapi area tersebut menunjukkan potensi kontrol konten Anda.</p>
+                        </div>
+                        <div class="border-b pb-3">
+                            <p class="font-semibold text-lg text-gray-800">Q: Kenapa videonya tidak bisa diputar?</p>
+                            <p class="text-gray-600 pl-4">A: Saat ini, situs menggunakan *placeholder* gambar. Anda harus mengganti URL *placeholder* dengan URL video pembelajaran yang sebenarnya (misalnya dari YouTube atau hosting video sekolah).</p>
+                        </div>
+                    </div>
+                    
+                    <p class="mt-8 text-center text-lg font-semibold text-[#00796b]">Apakah ada pertanyaan lain?</p>
+                    <p class="text-center text-sm text-gray-500">Hubungi kami jika masalah Anda belum terpecahkan!</p>
+                </div>
+            `;
+        };
+
+
+        // --- MAIN EXECUTION ---
+        window.onload = () => {
+            initFirebase();
+            App.render();
+        };
+
+    </script>
+</body>
+</html>
